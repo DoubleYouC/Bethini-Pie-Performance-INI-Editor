@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - release
+  workflow_dispatch:
 
 jobs:
   pyinstaller-build-linux:
@@ -12,138 +13,105 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v4.2.2
-    
+      with:
+        submodules: true
+
     - name: Setup Python
       uses: actions/setup-python@v5.4.0
       with:
-        python-version: '3.11.11'
-    
+        python-version: '3.11'
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-    
+
     - name: Install PyInstaller
-      run: pip install pyinstaller
-    
+      run: pip install pyinstaller==6.18.0
+
     - name: Build with PyInstaller
       run: pyinstaller bethini_onefile.spec
-    
+
+    - name: Copy additional files
+      shell: bash
+      run: |
+        cp LICENSE.txt README.md changelog.txt Icon.ico dist/
+        cp -r icons dist/icons
+        mkdir -p dist/fonts
+        cp -r fonts/Comfortaa dist/fonts/Comfortaa
+
+        for game in "Fallout 4" "Fallout New Vegas" "Skyrim Special Edition" "Starfield"; do
+          mkdir -p "dist/apps/$game"
+          cp "apps/$game/Bethini.json" "apps/$game/settings.json" "dist/apps/$game/"
+          if [ -d "apps/$game/images" ]; then
+            cp -r "apps/$game/images" "dist/apps/$game/images"
+            rm -rf "dist/apps/$game/images/src"
+          fi
+        done
+
     - name: Upload a Build Artifact
       uses: actions/upload-artifact@v4.6.1
       with:
         name: Bethini-linux
         path: dist
-        
+
   pyinstaller-build-windows:
     runs-on: windows-latest
 
     steps:
     - name: Checkout
       uses: actions/checkout@v4.2.2
-    
-    - name: Setup Python
-      uses: actions/setup-python@v5.4.0
       with:
-        python-version: '3.11.9'
-    
+        submodules: true
+
+    - name: Setup Python (PythonVista 3.11.18)
+      shell: powershell
+      run: |
+        $url = "https://github.com/adang1345/PythonVista/releases/download/v3.11.18/python-3.11.18-amd64-full.exe"
+        $expected = "f8d3eccf8f0376ed4072535624323501642e6e21a409679bdb21b26ff313eb5e"
+        $installer = Join-Path $env:RUNNER_TEMP "python-installer.exe"
+        $pyDir = Join-Path $env:RUNNER_TEMP "py311"
+
+        Invoke-WebRequest $url -OutFile $installer
+        $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+        if ($actual -ne $expected) { throw "SHA256 mismatch: expected $expected, got $actual" }
+
+        $p = Start-Process $installer -Wait -PassThru -ArgumentList "/quiet","InstallAllUsers=0","Include_test=0","TargetDir=$pyDir"
+        if ($p.ExitCode -ne 0) { throw "Python installer failed with exit code $($p.ExitCode)" }
+
+        $pyDir | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+        (Join-Path $pyDir "Scripts") | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+    - name: Verify Python
+      run: python --version
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-    
+
     - name: Install PyInstaller
-      run: pip install pyinstaller
-    
+      run: pip install pyinstaller==6.18.0
+
     - name: Build with PyInstaller
       run: pyinstaller bethini_onefile.spec
 
     - name: Copy additional files
-      shell: powershell
+      shell: bash
       run: |
-        $workspace = $env:GITHUB_WORKSPACE
+        cp LICENSE.txt README.md changelog.txt Icon.ico dist/
+        cp -r icons dist/icons
+        mkdir -p dist/fonts
+        cp -r fonts/Comfortaa dist/fonts/Comfortaa
 
-        # Copy top level files
-        $src = Join-Path $workspace 'LICENSE.txt'
-        $dst = Join-Path $workspace 'dist\LICENSE.txt'
-        Copy-Item -LiteralPath $src -Destination $dst -Force
-
-        $src = Join-Path $workspace 'README.md'
-        $dst = Join-Path $workspace 'dist\README.md'
-        Copy-Item -LiteralPath $src -Destination $dst -Force
-
-        $src = Join-Path $workspace 'changelog.txt'
-        $dst = Join-Path $workspace 'dist\changelog.txt'
-        Copy-Item -LiteralPath $src -Destination $dst -Force
-
-        # Icons and fonts
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\icons') -Force | Out-Null
-        xcopy /e /i (Join-Path $workspace 'icons') (Join-Path $workspace 'dist\icons') | Out-Null
-
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\fonts\Comfortaa') -Force | Out-Null
-        xcopy /e /i (Join-Path $workspace 'fonts\Comfortaa') (Join-Path $workspace 'dist\fonts\Comfortaa') | Out-Null
-
-        # Apps directories and files
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps') -Force | Out-Null
-
-        # Fallout 4 files
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Fallout 4') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Fallout 4\Bethini.json'
-        $dst = Join-Path $workspace 'dist\apps\Fallout 4\Bethini.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        $src = Join-Path $workspace 'apps\Fallout 4\settings.json'
-        $dst = Join-Path $workspace 'dist\apps\Fallout 4\settings.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        # Fallout New Vegas files
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Fallout New Vegas') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Fallout New Vegas\Bethini.json'
-        $dst = Join-Path $workspace 'dist\apps\Fallout New Vegas\Bethini.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        $src = Join-Path $workspace 'apps\Fallout New Vegas\settings.json'
-        $dst = Join-Path $workspace 'dist\apps\Fallout New Vegas\settings.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Fallout New Vegas\images') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Fallout New Vegas\images'
-        $dst = Join-Path $workspace 'dist\apps\Fallout New Vegas\images'
-        Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -Recurse -Force (Join-Path $workspace 'dist\apps\Fallout New Vegas\images\src') -ErrorAction SilentlyContinue
-
-        # Skyrim Special Edition files
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Skyrim Special Edition') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Skyrim Special Edition\Bethini.json'
-        $dst = Join-Path $workspace 'dist\apps\Skyrim Special Edition\Bethini.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        $src = Join-Path $workspace 'apps\Skyrim Special Edition\settings.json'
-        $dst = Join-Path $workspace 'dist\apps\Skyrim Special Edition\settings.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Skyrim Special Edition\images') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Skyrim Special Edition\images'
-        $dst = Join-Path $workspace 'dist\apps\Skyrim Special Edition\images'
-        Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -Recurse -Force (Join-Path $workspace 'dist\apps\Skyrim Special Edition\images\src') -ErrorAction SilentlyContinue
-
-        # Starfield files
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Starfield') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Starfield\Bethini.json'
-        $dst = Join-Path $workspace 'dist\apps\Starfield\Bethini.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        $src = Join-Path $workspace 'apps\Starfield\settings.json'
-        $dst = Join-Path $workspace 'dist\apps\Starfield\settings.json'
-        Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
-
-        New-Item -ItemType Directory -Path (Join-Path $workspace 'dist\apps\Starfield\images') -Force | Out-Null
-        $src = Join-Path $workspace 'apps\Starfield\images'
-        $dst = Join-Path $workspace 'dist\apps\Starfield\images'
-        Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -Recurse -Force (Join-Path $workspace 'dist\apps\Starfield\images\src') -ErrorAction SilentlyContinue
-
+        for game in "Fallout 4" "Fallout New Vegas" "Skyrim Special Edition" "Starfield"; do
+          mkdir -p "dist/apps/$game"
+          cp "apps/$game/Bethini.json" "apps/$game/settings.json" "dist/apps/$game/"
+          if [ -d "apps/$game/images" ]; then
+            cp -r "apps/$game/images" "dist/apps/$game/images"
+            rm -rf "dist/apps/$game/images/src"
+          fi
+        done
 
     - name: Upload a Build Artifact
       uses: actions/upload-artifact@v4.6.1

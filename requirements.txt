@@ -1,3 +1,3 @@
 Pillow>=11.1.0
 simpleeval>=1.0.3
-git+https://github.com/DoubleYouC/ttkbootstrap.git
+git+https://github.com/DoubleYouC/ttkbootstrap.git@f0673254c7e6e04c85e84b145327b436c3dda394
