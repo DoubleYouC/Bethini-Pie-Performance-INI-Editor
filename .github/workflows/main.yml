@@ -27,7 +27,7 @@ jobs:
         pip install -r requirements.txt
 
     - name: Install PyInstaller
-      run: pip install pyinstaller
+      run: pip install pyinstaller==6.18.0
 
     - name: Build with PyInstaller
       run: pyinstaller bethini_onefile.spec
@@ -91,7 +91,7 @@ jobs:
         pip install -r requirements.txt
 
     - name: Install PyInstaller
-      run: pip install pyinstaller
+      run: pip install pyinstaller==6.18.0
 
     - name: Build with PyInstaller
       run: pyinstaller bethini_onefile.spec
