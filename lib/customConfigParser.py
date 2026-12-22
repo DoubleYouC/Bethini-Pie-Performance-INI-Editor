@@ -18,6 +18,18 @@ class customConfigParser(configparser.RawConfigParser):
         super().__init__(allow_no_value=True, delimiters=("=",), comment_prefixes=(), strict=False)
         # comment_prefixes=() is necessary to preserve comments.
 
+        # _read below uses these, but Python 3.13 removed them from RawConfigParser.
+        self._comment_prefixes: tuple[str, ...] = ()
+        self._inline_comment_prefixes: tuple[str, ...] = ()
+
+    def _handle_error(self, exc: configparser.ParsingError | None, fpname: str, lineno: int, line: str) -> configparser.ParsingError:
+        """Collect parsing errors. Python 3.13 removed this from RawConfigParser."""
+
+        if not exc:
+            exc = configparser.ParsingError(fpname)
+        exc.append(lineno, repr(line))
+        return exc
+
     def _read(self, fp: TextIOWrapper, fpname: str) -> None:
         """Parse a sectioned configuration file.
 
